@@ -1,12 +1,26 @@
-# Starts MongoDB (users/docs metadata) and ChromaDB (vectors) locally.
+# Fixed project name: keeps the same containers/volumes even if the folder is renamed.
+name: rag
+# Local data services for RAG 2.O. The API (server/) and web app (client/) run with Node on the host.
+#   docker compose up -d      start (data persists in named volumes)
+#   docker compose down       stop (keeps data)      docker compose down -v   stop AND delete data
 services:
   mongo:
     image: mongo:8
-    ports: ["27017:27017"]
+    restart: unless-stopped
+    # host port 27018 so it never clashes with a locally installed MongoDB on 27017
+    ports: ["127.0.0.1:27018:27017"]
     volumes: [mongo_data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
   chroma:
+    # Pin a specific 1.x tag in production for reproducible upgrades.
     image: chromadb/chroma:latest
-    ports: ["8000:8000"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:8000:8000"]
     volumes: [chroma_data:/data]
 volumes:
   mongo_data:

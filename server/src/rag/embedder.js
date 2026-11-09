@@ -7,13 +7,14 @@ let extractorPromise = null;
 
 function getExtractor() {
   if (!extractorPromise) {
-    console.log(`[embedder] loading ${config.embeddingModel} ...`);
-    extractorPromise = pipeline('feature-extraction', config.embeddingModel, { dtype: 'fp32' });
+    console.log(`[embedder] loading ${config.embeddingModel} (${config.embeddingDtype}) ...`);
+    // q8 (quantized) runs ~2-3x faster on CPU with near-identical retrieval quality; fp32 is the slower original.
+    extractorPromise = pipeline('feature-extraction', config.embeddingModel, { dtype: config.embeddingDtype });
   }
   return extractorPromise;
 }
 
-export async function embed(texts, batchSize = 32) {
+export async function embed(texts, batchSize = 64) {
   const extractor = await getExtractor();
   const out = [];
   for (let i = 0; i < texts.length; i += batchSize) {

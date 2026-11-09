@@ -14,7 +14,8 @@ function split(text, size, seps) {
   const pieces = [];
   for (const p of parts) {
     const piece = p + sep;
-    if (piece.length > size) pieces.push(...split(piece, size, rest));
+    // push one by one: spreading a huge array into push() overflows the call stack on big files
+    if (piece.length > size) for (const sub of split(piece, size, rest)) pieces.push(sub);
     else pieces.push(piece);
   }
   return pieces;
@@ -37,4 +38,29 @@ export function chunkText(text, { chunkSize = 1000, chunkOverlap = 200 } = {}) {
   }
   if (current.trim()) chunks.push(current.trim());
   return chunks.filter((c) => c.length > 20);
+}
+
+/**
+ * Chunk loader segments without crossing segment boundaries, so every chunk keeps an exact
+ * source location (page, sheet + rows, slide, section). Table segments arrive pre-grouped.
+ */
+export function chunkSegments(segments, opts = {}) {
+  const out = [];
+  for (const seg of segments) {
+    const pieces = seg.preChunked && seg.text.length <= (opts.chunkSize || 1000) * 1.5
+      ? [seg.text.trim()]
+      : chunkText(seg.text, opts);
+    for (const text of pieces) if (text && text.length > 3) out.push({ text, meta: { ...seg.meta } });
+  }
+  return out;
+}
+
+/** Human-readable location label used in prompts and citations. */
+export function locationLabel(meta = {}) {
+  if (meta.page) return `page ${meta.page}`;
+  if (meta.slide) return `slide ${meta.slide}`;
+  if (meta.sheet) return `sheet "${meta.sheet}"${meta.rowStart ? `, rows ${meta.rowStart}–${meta.rowEnd}` : ''}`;
+  if (meta.rowStart) return `rows ${meta.rowStart}–${meta.rowEnd}`;
+  if (meta.section) return `section "${meta.section}"`;
+  return '';
 }

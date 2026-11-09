@@ -1,53 +1,64 @@
-import { useEffect, useState } from 'react';
-import { api, getToken, setToken } from './api/client.js';
-import AuthPage from './pages/AuthPage.jsx';
-import ChatPage from './pages/ChatPage.jsx';
-import DocumentsPanel from './components/DocumentsPanel.jsx';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useAuth } from './auth/AuthContext.jsx';
+import CinematicIntro, { introSeen } from './intro/CinematicIntro.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import AppShell from './layout/AppShell.jsx';
+import AssistantPage from './pages/AssistantPage.jsx';
+import LibraryPage from './pages/LibraryPage.jsx';
+import { Empty, Spinner } from './components/ui.jsx';
+
+// Secondary screens are code-split (the 3D upload scene loads only on the upload page).
+const AccessPage = lazy(() => import('./pages/AccessPage.jsx'));
+const InsightsPage = lazy(() => import('./pages/InsightsPage.jsx'));
+const AuditPage = lazy(() => import('./pages/AuditPage.jsx'));
+const UploadPage = lazy(() => import('./upload/UploadPage.jsx'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
+
+function Loading() {
+  return <div className="center" style={{ minHeight: '60vh' }}><Spinner lg /></div>;
+}
+
+/** Route guard: signed in (and optionally holding a permission). The server enforces the same rules. */
+function Protected({ perm, children }) {
+  const { session, loading, can } = useAuth();
+  const loc = useLocation();
+  if (loading) return <Loading />;
+  if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  if (perm && !can(perm)) {
+    return (
+      <div className="page">
+        <Empty icon="lock" title="You don't have access to this page">Ask a company administrator if you need it.</Empty>
+      </div>
+    );
+  }
+  return children;
+}
 
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(!!getToken());
-  const [tab, setTab] = useState('chat');
-
-  useEffect(() => {
-    if (!getToken()) return;
-    api.me()
-      .then(({ user }) => setUser(user))
-      .catch(() => setToken(null))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const onAuth = ({ token, user }) => {
-    setToken(token);
-    setUser(user);
-  };
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-  };
-
-  if (loading) return <div className="center muted">Loading…</div>;
-  if (!user) return <AuthPage onAuth={onAuth} />;
+  const [showIntro, setShowIntro] = useState(() => !introSeen());
+  const endIntro = useCallback(() => setShowIntro(false), []);
+  const { session, loading } = useAuth();
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">◆</span> {user.company.name} <span className="muted">Knowledge Assistant</span>
-        </div>
-        <nav className="tabs">
-          <button className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>Ask</button>
-          <button className={tab === 'docs' ? 'active' : ''} onClick={() => setTab('docs')}>Documents</button>
-        </nav>
-        <div className="user">
-          <span>{user.name}</span>
-          <span className={`badge ${user.role}`}>{user.role}</span>
-          <button className="link" onClick={logout}>Log out</button>
-        </div>
-      </header>
-      <main className="main">
-        {tab === 'chat' ? <ChatPage /> : <DocumentsPanel isAdmin={user.role === 'admin'} />}
-      </main>
-    </div>
+    <>
+      <Routes>
+        <Route path="/login" element={loading ? <Loading /> : session ? <Navigate to="/app" replace /> : <LoginPage onReplayIntro={() => setShowIntro(true)} />} />
+        <Route path="/app" element={<Protected><AppShell /></Protected>}>
+          <Route index element={<Navigate to="assistant" replace />} />
+          <Route path="assistant" element={<AssistantPage />} />
+          <Route path="assistant/:conversationId" element={<AssistantPage />} />
+          <Route path="library" element={<Protected perm="docs.read"><LibraryPage /></Protected>} />
+          <Route path="upload" element={<Protected perm="docs.upload"><Suspense fallback={<Loading />}><UploadPage /></Suspense></Protected>} />
+          <Route path="settings" element={<Suspense fallback={<Loading />}><SettingsPage /></Suspense>} />
+          <Route path="settings/:section" element={<Suspense fallback={<Loading />}><SettingsPage /></Suspense>} />
+          <Route path="access" element={<Protected perm="members.invite"><Suspense fallback={<Loading />}><AccessPage /></Suspense></Protected>} />
+          <Route path="insights" element={<Protected perm="insights.read"><Suspense fallback={<Loading />}><InsightsPage /></Suspense></Protected>} />
+          <Route path="audit" element={<Protected perm="audit.read"><Suspense fallback={<Loading />}><AuditPage /></Suspense></Protected>} />
+        </Route>
+        <Route path="*" element={<Navigate to={session ? '/app' : '/login'} replace />} />
+      </Routes>
+      {showIntro && <CinematicIntro onDone={endIntro} />}
+    </>
   );
 }
