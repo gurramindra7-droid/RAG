@@ -10,7 +10,7 @@ import { readableDocsFilter, loadReadableDoc, canManageDoc } from '../security/a
 import { can } from '../security/permissions.js';
 import { FORMATS, SUPPORTED_EXTENSIONS } from '../services/fileTypes.js';
 import { storeUpload, resolveAccess } from '../services/documents.js';
-import { deleteFile, filePath, fileStat } from '../services/storage.js';
+import { deleteFile, fileSize, openReadStream } from '../services/storage.js';
 import { enqueue } from '../services/ingestQueue.js';
 import { removeDocumentVectors } from '../rag/pipeline.js';
 import { getChunks } from '../rag/vectorStore.js';
@@ -39,6 +39,7 @@ function toDTO(doc, ctx, { detail = false } = {}) {
     size: d.size,
     status: d.status,
     error: d.status === 'failed' ? d.error : undefined,
+    errorCode: d.status === 'failed' ? d.errorCode : undefined,
     version: d.version,
     chunkCount: d.chunkCount,
     progress: d.status === 'processing' ? d.progress || 0 : undefined,
@@ -102,8 +103,8 @@ router.get('/', async (req, res) => {
 // Poll processing status for a set of documents (only readable ones are returned).
 router.get('/status', async (req, res) => {
   const ids = idList(req.query.ids, 'ids').slice(0, 100);
-  const docs = await Document.find({ $and: [readableDocsFilter(req.ctx), { _id: { $in: ids } }] }, 'status error chunkCount version progress stage chunkTotal').lean();
-  res.json({ items: docs.map((d) => ({ id: d._id, status: d.status, error: d.status === 'failed' ? d.error : undefined, chunkCount: d.chunkCount, version: d.version, progress: d.status === 'processing' ? d.progress || 0 : undefined, stage: d.status === 'processing' ? d.stage || undefined : undefined, chunkTotal: d.status === 'processing' ? d.chunkTotal : undefined })) });
+  const docs = await Document.find({ $and: [readableDocsFilter(req.ctx), { _id: { $in: ids } }] }, 'status error errorCode chunkCount version progress stage chunkTotal').lean();
+  res.json({ items: docs.map((d) => ({ id: d._id, status: d.status, error: d.status === 'failed' ? d.error : undefined, errorCode: d.status === 'failed' ? d.errorCode : undefined, chunkCount: d.chunkCount, version: d.version, progress: d.status === 'processing' ? d.progress || 0 : undefined, stage: d.status === 'processing' ? d.stage || undefined : undefined, chunkTotal: d.status === 'processing' ? d.chunkTotal : undefined })) });
 });
 
 // Upload one or many files. Body fields: paths[] (relative paths), accessPolicy, allowedGroups, allowedUsers.
@@ -142,10 +143,11 @@ router.get('/:id', async (req, res) => {
 router.get('/:id/download', requirePermission('docs.download'), async (req, res) => {
   const doc = await loadReadableDoc(req, req.params.id, { select: '+storageKey' });
   if (!doc.storageKey) throw badRequest('The original file is not stored for this document (uploaded before RAG 2.O). Upload it again to enable downloads.');
+  let size;
   try {
-    await fileStat(doc.storageKey);
+    size = await fileSize(doc.storageKey);
   } catch {
-    throw badRequest('The original file is missing from storage.');
+    throw badRequest('The original file is no longer in storage (it was kept on a server disk that has since been reset). Upload it again to enable downloads.');
   }
   await audit(req, 'doc.downloaded', { type: 'document', id: doc._id, label: doc.path });
   const name = path.posix.basename(doc.path);
@@ -154,8 +156,11 @@ router.get('/:id/download', requirePermission('docs.download'), async (req, res)
     'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, no-store',
+    'Content-Length': String(size),
   });
-  res.sendFile(filePath(doc.storageKey));
+  const stream = await openReadStream(doc.storageKey);
+  stream.on('error', (e) => { console.error(`[download] ${doc._id}:`, e.message); res.destroy(e); });
+  stream.pipe(res);
 });
 
 // Extracted text of the indexed version, for previews and citation viewing.
@@ -197,7 +202,7 @@ router.post('/:id/reprocess', async (req, res) => {
   const doc = await loadReadableDoc(req, req.params.id, { manage: true, select: '+storageKey' });
   if (!doc.storageKey) throw badRequest('The original file is not stored. Upload it again.');
   if (doc.status === 'processing' || doc.status === 'queued') return res.json({ ok: true, status: doc.status });
-  await Document.updateOne({ _id: doc._id }, { status: 'queued', $unset: { error: 1 } });
+  await Document.updateOne({ _id: doc._id }, { status: 'queued', ingestAttempts: 0, $unset: { error: 1, errorCode: 1 } });
   enqueue(doc._id);
   await audit(req, 'doc.reprocessed', { type: 'document', id: doc._id, label: doc.path });
   res.json({ ok: true, status: 'queued' });

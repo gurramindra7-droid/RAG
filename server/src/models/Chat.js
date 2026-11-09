@@ -33,7 +33,9 @@ const chatSchema = new mongoose.Schema(
     feedback: { type: String, enum: ['up', 'down', null], default: null },
     // retrieval diagnostics (admin Insights). Only ids/scores, no content.
     status: { type: String, enum: ['answered', 'no_match', 'llm_declined', 'error'] },
-    retrieval: [{ _id: false, docId: String, path: String, chunkIndex: Number, score: Number, passed: Boolean }],
+    // mode: 'search' (vector search over the whole scope) or 'document' (the question named a readable file)
+    retrieval: [{ _id: false, docId: String, path: String, chunkIndex: Number, score: Number, passed: Boolean, mode: String }],
+    retrievalMode: { type: String, enum: ['search', 'document'] },
     scopeSize: Number, // how many documents the user was allowed to search
     topScore: Number,
     threshold: Number,

@@ -18,6 +18,7 @@ function stageText(doc) {
   if (doc.status !== 'processing') return '';
   if (doc.stage === 'extracting') return 'Reading file';
   if (doc.stage === 'finalizing') return 'Verifying';
+  if (doc.stage === 'verifying') return 'Making it searchable';
   return doc.chunkTotal ? `Embedding ${doc.chunkCount || 0}/${doc.chunkTotal}` : 'Embedding';
 }
 

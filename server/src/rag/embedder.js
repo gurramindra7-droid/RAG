@@ -14,7 +14,9 @@ function getExtractor() {
   return extractorPromise;
 }
 
-export async function embed(texts, batchSize = 64) {
+// Small batches keep peak memory low (EMBED_BATCH, default 16): the model allocates activations
+// for every text in a batch at once.
+export async function embed(texts, batchSize = config.ingest.embedBatch) {
   const extractor = await getExtractor();
   const out = [];
   for (let i = 0; i < texts.length; i += batchSize) {

@@ -9,7 +9,8 @@ import { preferencesDTO } from './auth.js';
 import { can } from '../security/permissions.js';
 import { audit } from '../services/audit.js';
 import { config } from '../config.js';
-import { heartbeat } from '../rag/vectorStore.js';
+import { indexStatus, vectorBackend } from '../rag/vectorStore.js';
+import { storageBackend } from '../services/storage.js';
 import { FORMATS, SUPPORTED_EXTENSIONS } from '../services/fileTypes.js';
 import { badRequest, isId, notFound } from '../utils/http.js';
 
@@ -141,15 +142,13 @@ router.patch('/company', requirePermission('org.manage'), async (req, res) => {
 
 // ---- integration status (read-only; names and on/off only, never keys, hosts or paths) ----
 router.get('/system', async (req, res) => {
-  let vectorStore = false;
-  try {
-    await heartbeat();
-    vectorStore = true;
-  } catch {}
+  const index = await indexStatus().catch(() => ({ status: 'unreachable' }));
+  const vectorStore = index.status !== 'unreachable';
   const out = {
     llm: { provider: 'Groq', model: config.groq.model, configured: Boolean(config.groq.apiKey) },
     embeddings: { provider: 'Local (Transformers.js)', model: config.embeddingModel, precision: config.embeddingDtype },
-    vectorStore: { provider: 'ChromaDB', connected: vectorStore },
+    vectorStore: { provider: vectorBackend === 'atlas' ? 'MongoDB Atlas Vector Search' : 'ChromaDB', connected: vectorStore, index: index.status },
+    storage: { backend: storageBackend(), durable: storageBackend() === 'gridfs' },
     email: { configured: false, note: 'Email delivery is not configured. Invitation codes are shown once to the person who issues them; notifications are in-app only.' },
     uploads: { maxFileMb: config.storage.maxFileMb, maxFilesPerUpload: config.storage.maxFilesPerUpload, formats: SUPPORTED_EXTENSIONS.map((e) => FORMATS[e].label) },
   };
