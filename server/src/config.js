@@ -23,6 +23,9 @@ export const config = {
     inviteTtlDays: num(process.env.INVITE_TTL_DAYS, 7),
   },
 
+  // 'chroma' (docker / Chroma Cloud) or 'atlas' (MongoDB Atlas Vector Search in the MONGO_URI database)
+  vectorStore: (process.env.VECTOR_STORE || 'chroma').toLowerCase(),
+  embeddingDims: num(process.env.EMBEDDING_DIMS, 384),
   chroma: {
     host: process.env.CHROMA_HOST || 'localhost',
     port: num(process.env.CHROMA_PORT, 8000),

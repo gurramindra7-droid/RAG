@@ -15,9 +15,25 @@ so the session cookie stays first-party and SameSite=Lax + CSRF work unchanged. 
 4. Connect → Drivers → copy the URI and add the database name:
    `mongodb+srv://USER:PASS@cluster0.xxxxx.mongodb.net/company_rag?retryWrites=true&w=majority`
 
-## 2. Chroma Cloud (vectors)
-1. trychroma.com → sign up → create a database (e.g. `rag2o`).
-2. Create an API key. Note the API key, tenant id and database name.
+## 2. Vectors: MongoDB Atlas Vector Search (no extra service)
+Set `VECTOR_STORE=atlas` on Render. On start the API creates the `vector_chunks` collection and a
+vector search index named `chunk_vectors` in the same Atlas database (free clusters allow 3 such indexes; this uses 1).
+The index takes about a minute to become ready after the first start.
+
+If the logs say it could not create the index automatically, create it by hand:
+Atlas → your cluster → **Search & Vector Search** → **Create Search Index** → **Vector Search** → JSON editor,
+database `company_rag`, collection `vector_chunks`, index name `chunk_vectors`:
+```json
+{
+  "fields": [
+    { "type": "vector", "path": "embedding", "numDimensions": 384, "similarity": "cosine" },
+    { "type": "filter", "path": "collectionName" },
+    { "type": "filter", "path": "docId" },
+    { "type": "filter", "path": "version" }
+  ]
+}
+```
+(Chroma Cloud still works instead: leave VECTOR_STORE unset and set CHROMA_API_KEY / CHROMA_TENANT / CHROMA_DATABASE.)
 
 ## 3. Push the code
 Commit everything (including client/vercel.json and the server changes) and push to GitHub.
@@ -44,18 +60,16 @@ MONGO_URI=<Atlas URI from step 1>
 JWT_SECRET=<openssl rand -base64 48>
 GROQ_API_KEY=<your Groq key>
 GROQ_MODEL=openai/gpt-oss-120b
-CHROMA_API_KEY=<from step 2>
-CHROMA_TENANT=<from step 2>
-CHROMA_DATABASE=rag2o
+VECTOR_STORE=atlas
 EMBEDDING_MODEL=Xenova/all-MiniLM-L6-v2
 EMBEDDING_DTYPE=q8
 MAX_FILE_MB=10
 INGEST_CONCURRENCY=1
 ```
-Deploy, then open `https://YOUR-SERVICE.onrender.com/api/health` → `{"mongo":true,"chroma":true}`.
+Deploy, then open `https://rag2o-api.onrender.com/api/health` → `{"mongo":true,"chroma":true}` ("chroma" = the vector store, Atlas in this setup).
 
 ## 5. Vercel (frontend)
-1. In `client/vercel.json` replace `YOUR-SERVICE.onrender.com` with your Render URL, commit, push.
+1. In `client/vercel.json` replace `rag2o-api.onrender.com` with your Render URL, commit, push.
 2. vercel.com → Add New Project → import the `RAG` repo.
 3. Root Directory: `client`. Framework: Vite (auto). Build `npm run build`, output `dist`. No environment variables.
 4. Deploy → copy the `https://….vercel.app` URL.
