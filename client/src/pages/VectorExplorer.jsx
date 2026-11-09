@@ -4,8 +4,8 @@ import QuestionLog from '../components/QuestionLog.jsx';
 
 // Categorical slots (validated all-pairs for 3 series on a scatter); files beyond 3 fold into "Other".
 // dark-mode categorical slots (validated set), files beyond 3 fold into "Other"
-const SLOTS = ['#3987e5', '#d95926', '#199e70'];
-const OTHER = '#6d6c67';
+const SLOTS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)'];
+const OTHER = 'var(--series-other)';
 const W = 800, H = 440, PAD = 24;
 
 function StatTile({ label, value, mono }) {
@@ -66,7 +66,7 @@ function EmbeddingMap({ points, colorOf, legend, focusFile, hits, queryPoint, on
                 cx={cx} cy={cy} r={rank ? 6 : 4.5}
                 fill={colorOf(p.path)}
                 opacity={isDim ? 0.25 : 1}
-                stroke={picked?.id === p.id ? '#f3f5f8' : '#0b0c0f'}
+                stroke={picked?.id === p.id ? 'var(--chart-ink-strong)' : 'var(--chart-ink)'}
                 strokeWidth={picked?.id === p.id ? 2.5 : 2}
               />
               {rank && rank <= 3 && (
@@ -79,7 +79,7 @@ function EmbeddingMap({ points, colorOf, legend, focusFile, hits, queryPoint, on
           const cx = scale.sx(queryPoint[0]), cy = scale.sy(queryPoint[1]);
           return (
             <g pointerEvents="none">
-              <rect x={cx - 7} y={cy - 7} width="14" height="14" transform={`rotate(45 ${cx} ${cy})`} fill="#f3f5f8" stroke="#0b0c0f" strokeWidth="2" />
+              <rect x={cx - 7} y={cy - 7} width="14" height="14" transform={`rotate(45 ${cx} ${cy})`} fill="var(--chart-ink-strong)" stroke="var(--chart-ink)" strokeWidth="2" />
               <text x={cx + 12} y={cy + 4} className="map-label strong">query</text>
             </g>
           );

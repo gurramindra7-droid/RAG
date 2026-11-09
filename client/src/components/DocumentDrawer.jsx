@@ -136,7 +136,7 @@ export default function DocumentDrawer({ id, groups, onClose, onChanged }) {
       </section>
 
       {doc.canManage && (
-        <section className="row" style={{ borderTop: '1px solid var(--line)', paddingTop: 16 }}>
+        <section className="row" style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 16 }}>
           {doc.status !== 'failed' && <button className="btn sm" onClick={retry}><Icon name="refresh" size={14} /> Re-index</button>}
           <span className="grow" />
           <button className="btn sm danger" onClick={remove}><Icon name="trash" size={14} /> Delete document</button>

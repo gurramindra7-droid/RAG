@@ -124,8 +124,15 @@ function Profile({ setDirty }) {
 function Appearance() {
   const { session, refresh } = useAuth();
   const toast = useToast();
-  const [prefs, setPrefs] = useState(session.preferences || getAppearance());
+  const [prefs, setPrefs] = useState({ ...getAppearance(), ...(session.preferences || {}) });
   const update = async (patch) => {
+    if (patch.theme) {
+      // Theme is a device preference: applied and stored locally, not sent to the server.
+      setPrefs({ ...prefs, ...patch });
+      applyAppearance(patch);
+      toast('Appearance saved', 'ok');
+      return;
+    }
     const before = prefs;
     const next = { ...prefs, ...patch };
     setPrefs(next);
@@ -142,9 +149,14 @@ function Appearance() {
   };
   return (
     <div className="card stack" style={{ gap: 22 }}>
-      <div>
+      <div className="stack">
         <h3>Theme</h3>
-        <p className="faint small" style={{ marginTop: 4 }}>RAG 2.O uses a dark graphite theme designed for long reading sessions. It is the only theme at the moment.</p>
+        <Choice name="Theme" value={prefs.theme} onChange={(theme) => update({ theme })} options={[
+          { id: 'system', label: 'Match system', hint: 'Follow your device setting' },
+          { id: 'light', label: 'Light', hint: 'Warm paper tones' },
+          { id: 'dark', label: 'Dark', hint: 'Easier on the eyes at night' },
+        ]} />
+        <p className="faint small">Saved on this device.</p>
       </div>
       <div className="stack">
         <h3>Motion</h3>

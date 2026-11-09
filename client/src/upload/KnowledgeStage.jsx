@@ -25,7 +25,10 @@ export default function KnowledgeStage({ state, progress }) {
         if (!cancelled) setMode('fallback');
       }
     })();
-    const off = onAppearanceChange(() => scene.current?.setReduced(prefersReducedMotion()));
+    const off = onAppearanceChange(() => {
+      scene.current?.setReduced(prefersReducedMotion());
+      scene.current?.setPalette();
+    });
     return () => {
       cancelled = true;
       off();

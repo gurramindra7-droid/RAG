@@ -2,18 +2,30 @@
 // States: idle · drag · uploading · processing · done · error. The scene only visualises state that
 // the page already knows from the real upload/processing lifecycle; it never invents progress.
 import * as THREE from 'three';
+import { scenePalette } from '../lib/themeColors.js';
 
-const CYAN = new THREE.Color('#3cc8ff');
-const BLUE = new THREE.Color('#4b7bff');
-const ORANGE = new THREE.Color('#ff8a3d');
-const GREEN = new THREE.Color('#3ddc97');
-
+// Colours come from the active theme tokens; setPalette() re-reads them after a theme change.
+const CYAN = new THREE.Color();
+const BLUE = new THREE.Color();
+const ORANGE = new THREE.Color();
+const GREEN = new THREE.Color();
 const STATE_COLOR = { idle: CYAN, drag: CYAN, uploading: BLUE, processing: ORANGE, done: GREEN, error: ORANGE };
+let BLEND = THREE.NormalBlending;
+function readPalette() {
+  const p = scenePalette();
+  CYAN.set(p.primary);
+  BLUE.set(p.info);
+  ORANGE.set(p.warning);
+  GREEN.set(p.success);
+  // Additive light only reads on a dark background.
+  BLEND = p.theme === 'dark' ? THREE.AdditiveBlending : THREE.NormalBlending;
+}
+readPalette();
 
 export function createKnowledgeScene(host, { reduced = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-  renderer.setClearColor(0x000000, 0);
+  renderer.setClearColor(0, 0);
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-hidden', 'true');
 
@@ -32,7 +44,7 @@ export function createKnowledgeScene(host, { reduced = false } = {}) {
   const shellMat = keep(new THREE.MeshBasicMaterial({ color: CYAN.clone(), wireframe: true, transparent: true, opacity: 0.28 }));
   const shell = new THREE.Mesh(keep(new THREE.IcosahedronGeometry(1.05, 1)), shellMat);
   scene.add(shell);
-  const glowMat = keep(new THREE.SpriteMaterial({ map: keep(glowTexture()), color: CYAN.clone(), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const glowMat = keep(new THREE.SpriteMaterial({ map: keep(glowTexture()), color: CYAN.clone(), transparent: true, opacity: 0.55, depthWrite: false, blending: BLEND }));
   const glow = new THREE.Sprite(glowMat);
   glow.scale.set(4.2, 4.2, 1);
   scene.add(glow);
@@ -61,7 +73,7 @@ export function createKnowledgeScene(host, { reduced = false } = {}) {
   const pGeo = keep(new THREE.BufferGeometry());
   pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   pGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pMat = keep(new THREE.PointsMaterial({ size: 0.055, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, map: keep(glowTexture(32)), alphaTest: 0.01 }));
+  const pMat = keep(new THREE.PointsMaterial({ size: 0.055, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, blending: BLEND, map: keep(glowTexture(32)), alphaTest: 0.01 }));
   const points = new THREE.Points(pGeo, pMat);
   scene.add(points);
 
@@ -168,6 +180,13 @@ export function createKnowledgeScene(host, { reduced = false } = {}) {
         for (const m of [coreMat, shellMat, glowMat]) m.color.copy(STATE_COLOR[state] || CYAN);
         frame(0);
       }
+    },
+    setPalette() {
+      readPalette();
+      for (const m of [glowMat, pMat]) { m.blending = BLEND; m.needsUpdate = true; }
+      for (const m of [coreMat, shellMat, glowMat]) m.color.copy(STATE_COLOR[state] || CYAN);
+      rings.forEach((r, i) => r.material.color.copy(i === 1 ? BLUE : CYAN));
+      frame(0);
     },
     setReduced(r) {
       reduced = r;

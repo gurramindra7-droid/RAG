@@ -65,7 +65,7 @@ function Answer({ m, onOpenSource, onFeedback }) {
         <div className="answer-meta">
           {m.grounded && <span className="badge ok"><Icon name="check" size={12} /> Grounded in your documents</span>}
           <span className="grow" />
-          <button className={`btn ghost sm icon ${m.feedback === 'up' ? 'on' : ''}`} aria-pressed={m.feedback === 'up'} title="Helpful" onClick={() => onFeedback(m, m.feedback === 'up' ? null : 'up')} style={m.feedback === 'up' ? { color: 'var(--ok)' } : undefined}><Icon name="up" size={15} /></button>
+          <button className={`btn ghost sm icon ${m.feedback === 'up' ? 'on' : ''}`} aria-pressed={m.feedback === 'up'} title="Helpful" onClick={() => onFeedback(m, m.feedback === 'up' ? null : 'up')} style={m.feedback === 'up' ? { color: 'var(--success)' } : undefined}><Icon name="up" size={15} /></button>
           <button className="btn ghost sm icon" aria-pressed={m.feedback === 'down'} title="Not helpful" onClick={() => onFeedback(m, m.feedback === 'down' ? null : 'down')} style={m.feedback === 'down' ? { color: 'var(--danger)' } : undefined}><Icon name="down" size={15} /></button>
         </div>
       )}
